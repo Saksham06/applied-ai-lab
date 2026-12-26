@@ -35,8 +35,12 @@ jobs:
         if: matrix.case == 'agents'
         run: |
           docker run -d --name llm -p 127.0.0.1:11434:11434 ollama/ollama
-          curl --retry 10 --retry-connrefused --retry-delay 2 --fail http://127.0.0.1:11434/api/version
-          docker exec llm ollama pull qwen2.5:0.5b
+          curl --retry 15 --retry-all-errors --retry-delay 2 --max-time 5 --fail http://127.0.0.1:11434/api/version
+          for attempt in 1 2 3; do
+            docker exec llm ollama pull qwen2.5:0.5b && break
+            sleep 3
+          done
+          docker exec llm ollama show qwen2.5:0.5b
       - name: Measure
         run: |
           case "$CASE" in
@@ -47,7 +51,7 @@ jobs:
           echo '~~~json' >> "$GITHUB_STEP_SUMMARY"
           python -c 'import json,os; d=json.load(open("reports/"+os.environ["CASE"]+".json")); d["results"].pop("audit", None); print(json.dumps(d, indent=2))' >> "$GITHUB_STEP_SUMMARY"
           echo '~~~' >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: results-${{ matrix.case }}
           path: reports/*.json
