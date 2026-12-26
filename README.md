@@ -1,10 +1,89 @@
 # Applied AI Lab
 
-Six business investigations in advertising, finance and retail. Each begins with a decision, includes a reproducible baseline or control, and exposes the evidence behind the answer.
+**Can a more complex model justify its place in a business workflow?** I tested financial evidence retrieval, product recommendations, demand forecasts and advertising metrics against public data. The dashboard opens on measured results. Six separate simulations let you change inputs and inspect the logic.
 
-[![Verify](https://github.com/Saksham06/applied-ai-lab/actions/workflows/verify.yml/badge.svg)](https://github.com/Saksham06/applied-ai-lab/actions) · [Dashboard](dashboard.py) · [Test cases](test_cases.py) · [Orchestration](agents.py)
+[![Core checks](https://github.com/Saksham06/applied-ai-lab/actions/workflows/verify.yml/badge.svg)](https://github.com/Saksham06/applied-ai-lab/actions/workflows/verify.yml) [![Public benchmarks](https://github.com/Saksham06/applied-ai-lab/actions/workflows/public.yml/badge.svg)](https://github.com/Saksham06/applied-ai-lab/actions/workflows/public.yml) · [Dashboard](dashboard.py) · [Reproduce the results](#reproduction) · [Source registry](sources.py)
 
-All records, policies and financial statements are fictional. These are independent engineering demonstrations. The figures below describe the default fixtures and carry no claims about employer systems or commercial performance.
+## Public results
+
+| Decision | Baseline | Alternative | What I would use |
+| --- | ---: | ---: | --- |
+| Find evidence for a financial question | BM25 recall@5 of 71.58% | Hybrid recall@5 of **80.92%** | Hybrid when coverage matters. Dense search for complete evidence sets. |
+| Suggest another item from a basket | Popularity hit@10 of 36.68% | Co-purchase hit@10 of **57.79%** | Test co-purchases online before claiming sales impact. |
+| Estimate tomorrow's UK unit sales | Weekly lag WAPE of 25.04% | Four-week weekday average of **22.78%** | Start with the weekday average and monitor errors on closed days. |
+
+[Reference run and input fingerprints](https://github.com/Saksham06/applied-ai-lab/actions/runs/51906655740) · [Business calculations](business.py) · [Retrieval harness](retrieval.py)
+
+### Financial filings · which evidence can an analyst trust?
+
+I sampled 100 questions from the [FinQA public test split](https://github.com/czyssrs/FinQA) with seed 42. Each question comes with one filing excerpt. I indexed its sentences and table rows without using reference answers or reasoning programs. The labels are used only for grading. This evaluates evidence selection within an already identified document. A correct source is only one step toward a correct numerical answer.
+
+| Search method | Mean recall@5 | All labeled evidence in top 5 | MRR@5 |
+| --- | ---: | ---: | ---: |
+| BM25 | 71.58% | 56/100 | 0.6268 |
+| MiniLM and Qdrant | 79.67% | **68/100** | **0.7778** |
+| Multi-query reciprocal rank fusion | **80.92%** | 67/100 | 0.7712 |
+| TinyBERT reranking of the fused top ten | 78.08% | 64/100 | 0.7290 |
+
+The [MiniLM encoder](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) and BM25 each rank the original question and up to two deterministic rewrites. An in-memory Qdrant collection isolates each filing. Reciprocal rank fusion combines the lists with a constant of 60. The [cross-encoder](https://huggingface.co/cross-encoder/ms-marco-TinyBERT-L2-v2) lowered recall by 2.84 percentage points relative to fusion. The paired bootstrap interval in the JSON compares the reranker with BM25 only. No significance claim is made for fusion versus dense search.
+
+### Does an agent improve the shortlist?
+
+[Three LangGraph roles](live_agents.py) use the same local Qwen2.5 0.5B model via Ollama. The router chooses rows, prose or both. The analyst selects a candidate ID. The reviewer can accept or request one more search. The application returns a source passage only for an accepted ID. The model has no arbitrary SQL, file or network tools.
+
+| Twelve public questions | First result matched | Accepted | Accepted and matched | Abstained |
+| --- | ---: | ---: | ---: | ---: |
+| [Multi-query BM25](https://github.com/Saksham06/applied-ai-lab/actions/runs/51906618684) | 12 | 5 | 4 | 7 |
+| [Hybrid retrieval](https://github.com/Saksham06/applied-ai-lab/actions/runs/51906655740) | 12 | 7 | 6 | 5 |
+
+A match means one supporting ID was found. Some questions need multiple facts. The smaller sample uses its own seeded draw and cannot establish generalization. **Keep the original shortlist visible.** Filtering on the model alone dropped useful evidence and still admitted an incorrect source. For that reason the CLI returns a trace and shortlist even when it abstains.
+
+### Retail · recommendations and replenishment
+
+I filtered [Daqing Chen's UCI Online Retail dataset](https://archive.ics.uci.edu/dataset/352/online+retail) to 482,528 positive-price, positive-quantity UK product lines, excluding the incomplete final day. The 56-day holdout spans 14 October through 8 December 2011.
+
+- **Basket completion** uses the first listed item to predict another item in 3,926 multi-item invoices. It fits co-occurrence counts on prior baskets of 2–60 unique products and fills gaps with popular products. An invoice line is a proxy for a shopping interaction. The 21.11 percentage point gain measures offline hits, not extra sales.
+- **Forecasting** compares a seven-day lag with the average of the previous four matching weekdays. Each forecast uses only earlier observations. Mean absolute error fell from 5,013.57 to 4,560.37 units. WAPE divides total absolute error by total observed units. Unrecorded days count as zero, so closures and stockouts may distort the target.
+
+### Advertising · check attribution before spending
+
+The [public KAG CSV mirror](https://github.com/SusanCloy/KAG_ConversionAnalysis/blob/main/KAG_conversion_data.csv) contains 1,143 ad rows. Campaign 936 had the highest CTR (0.0244%), but 916 had the lowest recorded spend per approval (6.24 versus 15.81 for 936). SQL totals matched independent pandas calculations across all three campaigns.
+
+**71 rows report approvals with zero clicks.** The attribution window and original collection process are unverified. Treat approvals per click as a descriptive ratio. Do not infer post-click probability, app opens or incremental impact from this export.
+
+### Credit · aggregate audit
+
+Using [Yeh's UCI Default of Credit Card Clients dataset](https://archive.ics.uci.edu/dataset/350/default+of+credit+card+clients), I grouped 30,000 historical records by the recorded PAY_0 code. The outcome rates were 13.83% (code ≤0, n=23,182), 33.95% (code 1, n=3,688) and 69.55% (code ≥2, n=3,130). The report includes Wilson intervals. These are historical group summaries. No individual recommendations or underwriting thresholds are produced.
+
+Both UCI datasets are used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Transformations are described above. The [FinQA authors](https://github.com/czyssrs/FinQA) provide the test questions and evidence annotations. The [download code](sources.py) records source URLs, byte counts and SHA-256 fingerprints. Raw files stay out of Git. Upstream files and model tags can change, so compare fingerprints before comparing runs.
+
+## Reproduction
+
+Use Python 3.12 in a fresh virtual environment. The dashboard includes a reference snapshot and works without model downloads. Use the following commands to regenerate reports with network access. Install CPU PyTorch first if needed. The [workflow](.github/workflows/public.yml) shows the tested Linux setup.
+
+~~~sh
+python -m pip install -r requirements-public.txt
+python -m unittest -v check_public
+python business.py ads
+python business.py credit
+python business.py retail
+python -m pip install -r requirements-neural.txt
+python retrieval.py
+~~~
+
+For live review, start Ollama on localhost. The first command downloads the model. The last command prints a single case for inspection. You can add the --question option to ask a different question about that same filing.
+
+~~~sh
+ollama pull qwen2.5:0.5b
+python live_agents.py --hybrid
+python live_agents.py --hybrid --case 0
+~~~
+
+Select **Read my local reports** in the dashboard after generating all five reports. To inspect monitoring locally, run `python -m uvicorn monitor:app --host 127.0.0.1` and open [reports](http://127.0.0.1:8000/docs) or [Prometheus metrics](http://127.0.0.1:8000/metrics). The API restricts report names, logs request IDs and measures response latency and status counts. It requires authentication and deployment controls before exposure beyond localhost.
+
+## Offline simulations
+
+The six examples below use fictional inputs to isolate individual behaviors. Their metrics are separate from the public experiments.
 
 ## Run the cases
 
@@ -16,7 +95,7 @@ python lab.py campaign
 python -m unittest -v test_cases
 ```
 
-Choose a case in the sidebar to inspect its outputs, or change the simulated incident, product preferences and analytics question.
+Choose a simulation in the sidebar to inspect its outputs, or change the simulated incident, product preferences and analytics question.
 
 ```sh
 python -m pip install -r requirements.txt
@@ -96,7 +175,7 @@ flowchart TD
     H --> I[Optional local evidence selection]
 ```
 
-Run `python agents.py --case finance` for an execution trace. With Ollama already running locally, replace MODEL with an installed model name in `python agents.py --model MODEL --question "Why did cash flow fall?"`. The model can route to a preset scenario and select an existing result field. It cannot create new figures, alter records or execute generated SQL. Invalid choices stop the run. CI mocks the model boundary.
+Run `python agents.py --case finance` for an execution trace. With Ollama already running locally, replace MODEL with an installed model name in `python agents.py --model MODEL --question "Why did cash flow fall?"`. The model can route to a preset scenario and select an existing result field. It cannot create new figures, alter records or execute generated SQL. Invalid choices stop the run. The offline tests mock this model boundary. The public workflow above separately runs live inference.
 
 Run `python tools_server.py` from this directory as a stdio MCP server. The tools are **analyze_demo** with a case name and **query_campaign** with a supported question. The [integration suite](test_integrations.py) starts a real client and server, exercises both tools, compares graph outputs to the core cases and opens each dashboard view.
 
