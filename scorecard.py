@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import streamlit as st
 
-RUN = "https://github.com/Saksham06/applied-ai-lab/actions/runs/51906355958"
+RUN = "https://github.com/Saksham06/applied-ai-lab/actions/runs/51906655740"
 REFERENCE = {
     "retrieval": {"questions": 100, "metrics": {
         "bm25": {"recall5": .7158, "all_evidence5": .56, "mrr5": .6268},
@@ -21,7 +21,7 @@ REFERENCE = {
         "status <= 0": {"count": 23182, "historical_rate": .1383, "wilson95": [.134, .1428]},
         "status 1": {"count": 3688, "historical_rate": .3395, "wilson95": [.3244, .3549]},
         "status >= 2": {"count": 3130, "historical_rate": .6955, "wilson95": [.6792, .7114]}}},
-    "agents": {"model": "qwen2.5:0.5b", "questions": 12, "accepted": 7, "accepted_gold": 5}
+    "agents": {"model": "qwen2.5:0.5b", "questions": 12, "accepted": 7, "accepted_gold": 6, "top1_gold": 12}
 }
 
 
@@ -52,9 +52,9 @@ def show():
         st.caption("Each search is limited to its supplied FinQA filing. Change the metric to see how the winner changes.")
     with tabs[1]:
         st.subheader(agents["model"])
-        for col, key in zip(st.columns(3), ["questions", "accepted", "accepted_gold"]):
-            col.metric(key.replace("_", " ").title(), agents[key])
-        st.write("Accepted gold counts citations that both passed review and matched a labeled source.")
+        for col, key in zip(st.columns(4), ["questions", "top1_gold", "accepted", "accepted_gold"]):
+            col.metric(key.replace("_", " ").title(), agents.get(key, "n/a"))
+        st.write("Top1 gold counts first-ranked matches before model review. Accepted gold counts citations that both passed review and matched a labeled source.")
         st.warning("A reviewer can accept an irrelevant source. Verify the filing before relying on an answer.")
         if "audit" in agents:
             st.dataframe(agents["audit"])
