@@ -1,0 +1,54 @@
+name: Public benchmarks
+on:
+  workflow_dispatch:
+  push:
+    paths: ['business.py', 'sources.py', 'live_agents.py', 'retrieval.py', 'monitor.py', 'check_public.py', 'requirements-*.txt', '.github/workflows/public.yml']
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [ads, retail, credit, agents, retrieval]
+    env:
+      CASE: ${{ matrix.case }}
+      HF_HUB_DISABLE_XET: '1'
+      HF_HUB_DOWNLOAD_TIMEOUT: '90'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install public benchmark packages
+        run: python -m pip install -q -r requirements-public.txt
+      - name: Check guardrails and telemetry
+        run: python -m unittest -v check_public
+      - name: Install CPU retrieval models
+        if: matrix.case == 'retrieval'
+        run: |
+          python -m pip install -q torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -q -r requirements-neural.txt
+      - name: Start local inference
+        if: matrix.case == 'agents'
+        run: |
+          docker run -d --name llm -p 127.0.0.1:11434:11434 ollama/ollama
+          curl --retry 10 --retry-connrefused --retry-delay 2 --fail http://127.0.0.1:11434/api/version
+          docker exec llm ollama pull qwen2.5:0.5b
+      - name: Measure
+        run: |
+          case "$CASE" in
+            retrieval) python retrieval.py ;;
+            agents) python live_agents.py ;;
+            *) python business.py "$CASE" ;;
+          esac
+          echo '~~~json' >> "$GITHUB_STEP_SUMMARY"
+          python -c 'import json,os; d=json.load(open("reports/"+os.environ["CASE"]+".json")); d["results"].pop("audit", None); print(json.dumps(d, indent=2))' >> "$GITHUB_STEP_SUMMARY"
+          echo '~~~' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.case }}
+          path: reports/*.json
+          if-no-files-found: error
