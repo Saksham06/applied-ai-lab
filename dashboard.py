@@ -1,4 +1,4 @@
-"""Interactive local workshop using fictional data only."""
+"""Public benchmark results and a separate synthetic workshop."""
 import streamlit as st
 from agents import build
 from lab import CASES
@@ -8,7 +8,7 @@ import retail
 import forecast
 
 st.set_page_config(page_title="Applied AI Lab", layout="wide")
-st.caption("SAKSHAM SINGHAL   /   APPLIED AI LAB     •     SYNTHETIC DATA")
+st.caption("SAKSHAM SINGHAL   /   APPLIED AI LAB")
 titles = {
     "campaign": "Why did app opens get more expensive?",
     "finance": "Why did cash flow fall as revenue grew?",
@@ -17,7 +17,12 @@ titles = {
     "analytics": "Which network costs the most per open?",
     "forecast": "How much stock should we order tomorrow?"
 }
-case = st.sidebar.radio("Investigation", list(CASES), format_func=str.title)
+case = st.sidebar.radio("Investigation", ["public benchmarks", *CASES], format_func=str.title)
+if case == "public benchmarks":
+    import scorecard
+    scorecard.show()
+    st.stop()
+st.caption("SYNTHETIC SCENARIO")
 st.title(titles[case])
 state = build().invoke({"route": case})
 result = state["result"]
