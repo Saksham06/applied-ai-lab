@@ -27,7 +27,7 @@ jobs:
       - name: Check guardrails and telemetry
         run: python -m unittest -v check_public
       - name: Install CPU retrieval models
-        if: matrix.case == 'retrieval'
+        if: matrix.case == 'retrieval' || matrix.case == 'agents'
         run: |
           python -m pip install -q torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -q -r requirements-neural.txt
@@ -41,11 +41,12 @@ jobs:
             sleep 3
           done
           docker exec llm ollama show qwen2.5:0.5b
+          docker exec llm ollama list
       - name: Measure
         run: |
           case "$CASE" in
             retrieval) python retrieval.py ;;
-            agents) python live_agents.py ;;
+            agents) python live_agents.py --hybrid ;;
             *) python business.py "$CASE" ;;
           esac
           echo '~~~json' >> "$GITHUB_STEP_SUMMARY"
